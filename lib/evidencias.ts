@@ -62,6 +62,20 @@ export async function readFileAsDataUrl(relPath: string): Promise<string> {
 }
 
 /**
+ * Prepares a stored file for the client: on-disk files become data URLs.
+ * If the file is gone from disk, it comes back with an empty fileUrl and
+ * `missing: true` (instead of the raw relative path, which the browser would
+ * request as a URL and get a 404), and the server logs where it looked.
+ */
+export async function toClientFile<T extends { fileUrl: string }>(file: T): Promise<T & { missing?: boolean }> {
+  if (isDataUrl(file.fileUrl)) return file
+  const dataUrl = await readFileAsDataUrl(file.fileUrl)
+  if (dataUrl) return { ...file, fileUrl: dataUrl }
+  console.warn(`[evidencias] Archivo no encontrado en disco: ${path.join(EVIDENCIAS_DIR, file.fileUrl)}`)
+  return { ...file, fileUrl: '', missing: true }
+}
+
+/**
  * Deletes the physical file if it exists. Safe to call when the file is not
  * stored on disk (e.g. legacy data URLs kept in the DB).
  */

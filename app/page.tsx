@@ -90,7 +90,8 @@ type NoteEntry = {
   createdAt: string
 }
 type DayNoteMeta = { id: string; date: string }
-type DayNoteFileEntry = { id: string; fileUrl: string; fileType: string; fileName: string }
+// missing: the server no longer has the file on disk (fileUrl is then empty).
+type DayNoteFileEntry = { id: string; fileUrl: string; fileType: string; fileName: string; missing?: boolean }
 type DayNoteFull = {
   id: string; taskId: string; date: string
   title: string; text: string
@@ -216,6 +217,25 @@ function CalendarIcon() {
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" />
     </svg>
+  )
+}
+
+// Placeholder for an evidence file the server no longer has on disk.
+function MissingFile({ name, compact }: { name: string; compact?: boolean }) {
+  return (
+    <div title={`${name} — archivo no disponible en el servidor`} style={{
+      width:'100%', height:'100%', display:'flex', flexDirection:'column',
+      alignItems:'center', justifyContent:'center', gap: compact ? '2px' : '6px',
+      padding:'6px', boxSizing:'border-box', textAlign:'center', color:'var(--text-dim)',
+    }}>
+      <svg width={compact ? 18 : 26} height={compact ? 18 : 26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="2" /><path d="m3 3 18 18" />
+      </svg>
+      <span style={{ fontSize: compact ? '9px' : '11px', fontWeight:600 }}>No disponible</span>
+      {!compact && (
+        <span style={{ fontSize:'10px', opacity:0.75, maxWidth:'100%', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{name}</span>
+      )}
+    </div>
   )
 }
 
@@ -722,6 +742,7 @@ export default function GanttPage() {
   const removePendingFile = (idx: number) => setPendingFiles(p => p.filter((_, i) => i !== idx))
 
   const openFile = (f: DayNoteFileEntry | PendingFile) => {
+    if (!f.fileUrl) return // file missing on the server
     // Images open in an inline preview modal; PDFs keep opening in a new tab.
     if (f.fileType === 'image') { setPreviewFile(f); return }
     const [meta, b64] = f.fileUrl.split(',')
@@ -1641,7 +1662,11 @@ export default function GanttPage() {
                     {/* Image grid */}
                     {activeDayNote.files.filter(f => f.fileType === 'image').length > 0 && (
                       <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(150px,1fr))', gap:'8px' }}>
-                        {activeDayNote.files.filter(f => f.fileType === 'image').map(f => (
+                        {activeDayNote.files.filter(f => f.fileType === 'image').map(f => f.missing ? (
+                          <div key={f.id} style={{ borderRadius:'6px', overflow:'hidden', border:'1px dashed var(--border-strong)', background:'var(--surface-3)', aspectRatio:'4/3' }}>
+                            <MissingFile name={f.fileName} />
+                          </div>
+                        ) : (
                           <div key={f.id} onClick={() => openFile(f)} title="Ver imagen"
                             style={{ display:'block', borderRadius:'6px', overflow:'hidden', border:'1px solid var(--border)', background:'var(--surface-3)', aspectRatio:'4/3', cursor:'pointer' }}>
                             <img src={f.fileUrl} alt={f.fileName} style={{ width:'100%', height:'100%', objectFit:'cover', display:'block' }} />
@@ -1651,9 +1676,10 @@ export default function GanttPage() {
                     )}
                     {/* PDF links */}
                     {activeDayNote.files.filter(f => f.fileType === 'pdf').map(f => (
-                      <button key={f.id} onClick={() => openFile(f)}
-                        style={{ display:'inline-flex', alignItems:'center', gap:'8px', padding:'10px 16px', background:'var(--danger-soft)', border:'1px solid var(--danger-border)', borderRadius:'8px', color:'var(--danger-text)', fontSize:'13px', fontWeight:'600', cursor:'pointer' }}>
-                        📄 {f.fileName || 'Abrir PDF'}
+                      <button key={f.id} onClick={() => openFile(f)} disabled={f.missing}
+                        title={f.missing ? 'Archivo no disponible en el servidor' : undefined}
+                        style={{ display:'inline-flex', alignItems:'center', gap:'8px', padding:'10px 16px', background:'var(--danger-soft)', border:`1px ${f.missing ? 'dashed' : 'solid'} var(--danger-border)`, borderRadius:'8px', color:'var(--danger-text)', fontSize:'13px', fontWeight:'600', cursor: f.missing ? 'not-allowed' : 'pointer', opacity: f.missing ? 0.55 : 1 }}>
+                        📄 {f.fileName || 'Abrir PDF'}{f.missing && ' (no disponible)'}
                       </button>
                     ))}
                   </div>
@@ -1698,8 +1724,10 @@ export default function GanttPage() {
                       {activeDayNote.files.map(f => (
                         <div key={f.id} style={{ position:'relative', borderRadius:'6px', overflow:'visible' }}>
                           {f.fileType === 'image' ? (
-                            <div style={{ width:'90px', height:'70px', borderRadius:'6px', overflow:'hidden', border:'1px solid var(--border-strong)', background:'var(--surface-3)' }}>
-                              <img src={f.fileUrl} alt={f.fileName} style={{ width:'100%', height:'100%', objectFit:'cover' }} />
+                            <div style={{ width:'90px', height:'70px', borderRadius:'6px', overflow:'hidden', border:`1px ${f.missing ? 'dashed' : 'solid'} var(--border-strong)`, background:'var(--surface-3)' }}>
+                              {f.missing
+                                ? <MissingFile name={f.fileName} compact />
+                                : <img src={f.fileUrl} alt={f.fileName} style={{ width:'100%', height:'100%', objectFit:'cover' }} />}
                             </div>
                           ) : (
                             <div style={{ width:'90px', height:'70px', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', border:'1px solid var(--border-strong)', borderRadius:'6px', background:'var(--danger-soft)', gap:'4px' }}>

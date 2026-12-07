@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { isDataUrl, readFileAsDataUrl } from '@/lib/evidencias'
+import { isDataUrl, toClientFile } from '@/lib/evidencias'
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -13,13 +13,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
   // Files stored on disk are read and converted to base64 data URLs so the
   // on-disk path is never exposed. Legacy files (already data URLs) pass through.
-  const files = await Promise.all(
-    dayNote.files.map(async f => {
-      if (isDataUrl(f.fileUrl)) return f
-      const dataUrl = await readFileAsDataUrl(f.fileUrl)
-      return { ...f, fileUrl: dataUrl || f.fileUrl }
-    })
-  )
+  const files = await Promise.all(dayNote.files.map(toClientFile))
 
   return NextResponse.json({ ...dayNote, files })
 }
